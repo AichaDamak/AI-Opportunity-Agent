@@ -1,0 +1,16 @@
+# Extraction de documents & OCR
+pymupdf==2.1
+pytesseract==0.3.13
+pillow==13.0.0
+
+# Embeddings & calcul vectoriel
+sentence-transformers==6.3.0
+numpy==2.5.5
+
+# Validation de schémas & LLM
+pydantic==2.14.3
+google-genai==3.6.1
+python-dotenv==1.2.4
+
+# Tests
+pytest==9.2.0

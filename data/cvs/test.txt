@@ -1,0 +1,10 @@
+Aicha Damak
+
+Formation :
+Ingénierie en systèmes électroniques de communication.
+
+Compétences :
+Python, Machine Learning, SQL, IoT.
+
+Projets :
+Système intelligent de surveillance de la qualité de l'eau.
