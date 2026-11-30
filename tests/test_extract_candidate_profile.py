@@ -76,3 +76,80 @@ def test_invalid_gemini_response(monkeypatch):
     # Vérifier que Pydantic détecte l'erreur
     with pytest.raises(ValidationError):
         profile_module.extract_candidate_profile("cv.pdf")
+
+
+def test_gemini_quota_exceeded_429(monkeypatch):
+    monkeypatch.setattr(
+        profile_module,
+        "extract_document",
+        lambda cv_path: "CV valide avec Python"
+    )
+
+    def raise_429(**kwargs):
+        raise errors.ClientError(429, {"error": {"message": "Quota exceeded"}})
+
+    monkeypatch.setattr(
+        profile_module.client.models,
+        "generate_content",
+        raise_429
+    )
+
+    with pytest.raises(RuntimeError, match="Quota Gemini dépassé"):
+        profile_module.extract_candidate_profile("cv.pdf")
+
+
+def test_gemini_other_client_error_reraised(monkeypatch):
+    monkeypatch.setattr(
+        profile_module,
+        "extract_document",
+        lambda cv_path: "CV valide avec Python"
+    )
+
+    def raise_400(**kwargs):
+        raise errors.ClientError(400, {"error": {"message": "Bad request"}})
+
+    monkeypatch.setattr(
+        profile_module.client.models,
+        "generate_content",
+        raise_400
+    )
+
+    with pytest.raises(errors.ClientError):
+        profile_module.extract_candidate_profile("cv.pdf")
+
+
+def test_gemini_server_error(monkeypatch):
+    monkeypatch.setattr(
+        profile_module,
+        "extract_document",
+        lambda cv_path: "CV valide avec Python"
+    )
+
+    def raise_503(**kwargs):
+        raise errors.ServerError(503, {"error": {"message": "Service unavailable"}})
+
+    monkeypatch.setattr(
+        profile_module.client.models,
+        "generate_content",
+        raise_503
+    )
+
+    with pytest.raises(RuntimeError, match="problème temporaire"):
+        profile_module.extract_candidate_profile("cv.pdf")
+
+
+def test_gemini_empty_response(monkeypatch):
+    monkeypatch.setattr(
+        profile_module,
+        "extract_document",
+        lambda cv_path: "CV valide avec Python"
+    )
+
+    monkeypatch.setattr(
+        profile_module.client.models,
+        "generate_content",
+        lambda **kwargs: SimpleNamespace(text="")
+    )
+
+    with pytest.raises(ValueError, match="aucun contenu"):
+        profile_module.extract_candidate_profile("cv.pdf")

@@ -6,11 +6,24 @@ pillow==13.0.0
 # Embeddings & calcul vectoriel
 sentence-transformers==6.3.0
 numpy==2.5.5
+chromadb==1.5.9
 
 # Validation de schémas & LLM
 pydantic==2.14.3
 google-genai==3.6.1
 python-dotenv==1.2.4
+
+# Agents IA (LangChain & LangGraph)
+langchain==1.5.2
+langchain-google-genai==4.5.3
+langgraph==1.2.24
+
+# Application Web (FastAPI & Streamlit)
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+streamlit==1.67.0
+requests==2.34.2
 
 # Tests
 pytest==9.2.0
