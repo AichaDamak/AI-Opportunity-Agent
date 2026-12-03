@@ -2,7 +2,7 @@
 
 Application intelligente basée sur l'IA générative, les embeddings, la recherche sémantique, le RAG et les agents IA (LangChain & LangGraph) pour analyser des CVs, recommander des offres ou des sujets de stage/PFE et accompagner un candidat dans sa recherche d'opportunités.
 
-## ✨ Fonctionnalités
+## Fonctionnalités
 
 1. **Analyse de CV multi-formats** : extraction depuis PDF numérique, PDF scanné (OCR Tesseract), image (`PNG`, `JPG`, `JPEG`) ou fichier texte (`TXT`), puis structuration automatique avec Pydantic (`CandidateProfile`).
 2. **Import d'offres & catalogues complets** : ajout manuel, import de fichiers d'offres individuelles ou extraction complète d'un catalogue PFE/stages en PDF avec classement automatique des meilleurs sujets pour le profil du candidat.
@@ -12,7 +12,7 @@ Application intelligente basée sur l'IA générative, les embeddings, la recher
 6. **Assistant Agent IA (LangGraph)** : boucle ReAct avec mémoire conversationnelle (`MemorySaver`) et outils dédiés (`get_candidate_profile`, `analyze_cv`, `search_offers`, `match_candidate_to_offers`, `ask_offers_rag`).
 7. **Support multi-LLM (Groq & Gemini)** : sélection simple du fournisseur via `.env` (`LLM_PROVIDER=groq` ou `gemini`).
 
-## 🗂️ Architecture du projet
+## Architecture du projet
 
 ```text
 src/
@@ -26,7 +26,7 @@ src/
 tests/                     # Suite de tests unitaires et d'intégration (pytest)
 ```
 
-## ⚙️ Installation
+## Installation
 
 ```powershell
 python -m venv venv
@@ -49,7 +49,7 @@ GEMINI_API_KEY=votre_cle_gemini
 
 *(Pour l'OCR des images et PDF scannés sur Windows, vérifiez que Tesseract OCR est installé.)*
 
-## 🚀 Lancer l'application
+## Lancer l'application
 
 Ouvrez **deux terminaux** à la racine du projet (`d:\AI-Opportunity-Agent`) :
 
@@ -65,7 +65,7 @@ Documentation interactive Swagger : `http://127.0.0.1:8000/docs`
 ```
 Interface accessible sur : `http://localhost:8501`
 
-## 🧪 Lancer les tests
+## Lancer les tests
 
 ```powershell
 .\venv\Scripts\python.exe -m pytest tests/ -v
