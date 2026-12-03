@@ -1,36 +1,25 @@
-
 import os
+from typing import Any
+
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
-from google.genai import errors
 
-from .document_extractor import extract_document
+from src.llm_provider import generate_structured, get_llm_provider
 from .candidate_schema import CandidateProfile
+from .document_extractor import extract_document
 
-
-# 1. Configuration de Gemini
 load_dotenv()
-
-api_key = os.getenv("GEMINI_API_KEY")
-
-if not api_key:
-    raise ValueError("Clé API Gemini introuvable.")
-
-client = genai.Client(api_key=api_key)
-
-MODEL_NAME = "gemini-3.5-flash"
+_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+client = genai.Client(api_key=_api_key) if _api_key else None
 
 
-def extract_candidate_profile(cv_path):
-
-    # 2. Extraire le texte du CV
+def extract_candidate_profile(cv_path: str, client: Any | None = None) -> CandidateProfile:
+    """Extrait les informations structurées d'un CV via le fournisseur LLM actif (Groq ou Gemini)."""
     cv_text = extract_document(cv_path)
 
     if not cv_text.strip():
         raise ValueError("Le CV ne contient aucun texte exploitable.")
 
-    # 3. Préparer le prompt
     prompt = f"""
     Tu es un assistant spécialisé dans l'analyse de CV.
 
@@ -47,38 +36,8 @@ def extract_candidate_profile(cv_path):
     {cv_text}
     """
 
-    # 4. Envoyer la requête à Gemini
-    try:
-        print(f"Modèle utilisé : {MODEL_NAME}")
+    active_client = client
+    if active_client is None and get_llm_provider() == "gemini":
+        active_client = globals().get("client")
 
-        response = client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=CandidateProfile
-            )
-        )
-
-    except errors.ClientError as e:
-        if e.code == 429:
-            raise RuntimeError(
-                "Quota Gemini dépassé. Consulte ton tableau de bord "
-                "et réessaie après la réinitialisation du quota."
-            ) from e
-        raise
-
-    except errors.ServerError as e:
-        raise RuntimeError(
-            "Le serveur Gemini rencontre un problème temporaire. "
-            "Réessaie plus tard."
-        ) from e
-
-    # 5. Vérifier la réponse
-    if not response.text:
-        raise ValueError("Gemini n'a retourné aucun contenu.")
-
-    # 6. Valider la réponse avec Pydantic
-    profile = CandidateProfile.model_validate_json(response.text)
-
-    return profile
+    return generate_structured(prompt, CandidateProfile, client=active_client)

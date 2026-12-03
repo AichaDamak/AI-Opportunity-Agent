@@ -1,20 +1,15 @@
-import json
-import os
 from typing import Any
 
 import numpy as np
-from dotenv import load_dotenv
-from google import genai
-from google.genai import errors, types
 from pydantic import BaseModel, Field
 from sentence_transformers import SentenceTransformer
 
+from src.llm_provider import generate_structured
 from src.profile_analysis.candidate_schema import CandidateProfile
 from .cosine_similarity import cosine_similarity
 from .offer_schema import JobOffer, MatchResult
 
 DEFAULT_EMBEDDING_MODEL = "all-MiniLM-L6-v2"
-DEFAULT_LLM_MODEL = "gemini-3.5-flash"
 
 
 class _LLMRecommendations(BaseModel):
@@ -88,7 +83,7 @@ class IntelligentMatcher:
         embedding_model: Any | None = None,
         llm_client: Any | None = None,
         semantic_weight: float = 0.4,
-        llm_model_name: str = DEFAULT_LLM_MODEL,
+        llm_model_name: str | None = None,
     ) -> None:
         if not 0.0 <= semantic_weight <= 1.0:
             raise ValueError("semantic_weight doit être compris entre 0.0 et 1.0.")
@@ -101,15 +96,6 @@ class IntelligentMatcher:
         if self._embedding_model is None:
             self._embedding_model = SentenceTransformer(DEFAULT_EMBEDDING_MODEL)
         return self._embedding_model
-
-    def _get_llm_client(self) -> Any:
-        if self._llm_client is None:
-            load_dotenv()
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                raise ValueError("Clé API Gemini introuvable.")
-            self._llm_client = genai.Client(api_key=api_key)
-        return self._llm_client
 
     def _compute_semantic_score(self, candidate_text: str, offer_text: str) -> float:
         vectors = self._get_embedding_model().encode([candidate_text, offer_text])
@@ -205,31 +191,12 @@ Compétences déjà maîtrisées par le candidat : {', '.join(matched_skills) or
 Compétences manquantes : {', '.join(missing_skills) or 'Aucune'}
 Projets du candidat : {', '.join(p.name for p in profile.projects) or 'Non renseignés'}
 """
-        client = self._get_llm_client()
-        try:
-            response = client.models.generate_content(
-                model=self.llm_model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=_LLMRecommendations,
-                ),
-            )
-        except errors.ClientError as e:
-            if e.code == 429:
-                raise RuntimeError(
-                    "Quota Gemini dépassé. Réessaie après la réinitialisation du quota."
-                ) from e
-            raise
-        except errors.ServerError as e:
-            raise RuntimeError(
-                "Le serveur Gemini rencontre un problème temporaire. Réessaie plus tard."
-            ) from e
-
-        if not response.text:
-            raise ValueError("Gemini n'a retourné aucun contenu.")
-
-        parsed = _LLMRecommendations.model_validate_json(response.text)
+        parsed = generate_structured(
+            prompt,
+            _LLMRecommendations,
+            model_name=self.llm_model_name,
+            client=self._llm_client,
+        )
         return parsed.recommendations
 
     def match_offer(

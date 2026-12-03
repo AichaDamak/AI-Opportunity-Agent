@@ -1,26 +1,24 @@
-import os
 from typing import Any
 
-from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+from src.llm_provider import get_chat_model
 from .tools import AgentContext, build_agent_tools
-
-DEFAULT_AGENT_MODEL = "gemini-3.5-flash"
 
 SYSTEM_PROMPT = """Tu es AI Opportunity Agent, un assistant carrière intelligent.
 Tu aides les candidats dans leur recherche de stage ou d'emploi grâce à tes outils :
-- analyze_cv : pour extraire le profil d'un CV à partir de son chemin.
+- get_candidate_profile : pour consulter le profil du candidat déjà chargé en mémoire.
+- analyze_cv : uniquement si aucun profil n'est chargé et que l'utilisateur fournit un chemin de fichier.
 - search_offers : pour rechercher des offres dans la base vectorielle.
-- match_candidate_to_offers : pour calculer le score de compatibilité et le Skill Gap.
+- match_candidate_to_offers : pour calculer le score de compatibilité et le Skill Gap (compétences/outils manquants).
 - ask_offers_rag : pour répondre à des questions précises sur les offres indexées.
 
 Règles :
 - Utilise les outils dès que nécessaire au lieu d'inventer des informations.
+- Si un profil candidat est déjà chargé, ne redemande jamais le fichier CV : utilise get_candidate_profile et match_candidate_to_offers.
 - Réponds de manière claire, structurée et encourageante en français.
 """
 
@@ -32,13 +30,13 @@ class OpportunityAgent:
         self,
         context: AgentContext | None = None,
         llm: Any | None = None,
-        model_name: str = DEFAULT_AGENT_MODEL,
+        model_name: str | None = None,
     ) -> None:
         self.context = context or AgentContext()
         self.tools = build_agent_tools(self.context)
         self.model_name = model_name
 
-        base_llm = llm or self._build_gemini_llm()
+        base_llm = llm or get_chat_model(model_name=self.model_name)
         self.llm_with_tools = (
             base_llm.bind_tools(self.tools)
             if hasattr(base_llm, "bind_tools")
@@ -48,18 +46,29 @@ class OpportunityAgent:
         self.memory = MemorySaver()
         self.graph = self._build_graph()
 
-    def _build_gemini_llm(self) -> ChatGoogleGenerativeAI:
-        load_dotenv()
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError("Clé API Gemini introuvable.")
-        return ChatGoogleGenerativeAI(
-            model=self.model_name,
-            google_api_key=api_key,
-        )
+    def _build_system_prompt(self) -> str:
+        status_lines = []
+        if self.context.candidate_profile is not None:
+            p = self.context.candidate_profile
+            skills_preview = ", ".join(p.technical_skills[:10]) or "non précisées"
+            status_lines.append(
+                f"- Profil candidat DÉJÀ CHARGÉ : {p.name or 'Candidat'} "
+                f"(compétences : {skills_preview}). Ne demande pas de renvoyer le CV."
+            )
+        else:
+            status_lines.append("- Aucun profil candidat chargé pour le moment.")
+
+        if self.context.offers:
+            status_lines.append(
+                f"- {len(self.context.offers)} offre(s) DÉJÀ CHARGÉE(S) en base pour le matching."
+            )
+        else:
+            status_lines.append("- Aucune offre enregistrée pour le moment.")
+
+        return f"{SYSTEM_PROMPT}\nÉtat actuel de la session :\n" + "\n".join(status_lines)
 
     def _call_model(self, state: MessagesState) -> dict[str, Any]:
-        messages = [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
+        messages = [SystemMessage(content=self._build_system_prompt()), *state["messages"]]
         response = self.llm_with_tools.invoke(messages)
         return {"messages": [response]}
 

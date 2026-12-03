@@ -7,6 +7,11 @@ import src.profile_analysis.extract_candidate_profile as profile_module
 from src.profile_analysis.candidate_schema import CandidateProfile
 
 
+@pytest.fixture(autouse=True)
+def _force_gemini_provider(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+
+
 def test_empty_cv(monkeypatch):
 
     monkeypatch.setattr(

@@ -1,20 +1,17 @@
-import os
 import uuid
 from pathlib import Path
-from typing import TypeVar
+from typing import Any
 
-from dotenv import load_dotenv
-from google import genai
-from google.genai import errors, types
 from pydantic import BaseModel, Field
 
+from src.llm_provider import generate_structured, get_llm_provider
 from src.profile_analysis.document_extractor import extract_document
 from .offer_schema import JobOffer
 
-MODEL_NAME = "gemini-3.5-flash"
-MAX_SINGLE_CALL_CHARS = 15000
-CATALOG_CHUNK_CHARS = 12000
-SchemaT = TypeVar("SchemaT", bound=BaseModel)
+MAX_SINGLE_CALL_CHARS_GEMINI = 15000
+MAX_SINGLE_CALL_CHARS_GROQ = 6000
+CATALOG_CHUNK_CHARS_GEMINI = 12000
+CATALOG_CHUNK_CHARS_GROQ = 5500
 
 
 class JobOfferCatalog(BaseModel):
@@ -23,62 +20,22 @@ class JobOfferCatalog(BaseModel):
     offers: list[JobOffer] = Field(default_factory=list)
 
 
-def _get_gemini_client() -> genai.Client:
-    """Initialise le client Gemini à la demande à partir de .env."""
-    load_dotenv()
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError("Clé API Gemini introuvable.")
-    return genai.Client(api_key=api_key)
+def _split_catalog_text(text: str, provider: str | None = None) -> list[str]:
+    """Découpe un long catalogue en sections adaptées à la limite de tokens du LLM actif."""
+    active = get_llm_provider(provider)
+    max_single = MAX_SINGLE_CALL_CHARS_GROQ if active == "groq" else MAX_SINGLE_CALL_CHARS_GEMINI
+    chunk_chars = CATALOG_CHUNK_CHARS_GROQ if active == "groq" else CATALOG_CHUNK_CHARS_GEMINI
 
-
-def _generate_structured(
-    prompt: str,
-    schema: type[SchemaT],
-    client: genai.Client | None = None,
-) -> SchemaT:
-    """Appelle Gemini avec validation Pydantic et gestion centralisée des erreurs."""
-    active_client = client or _get_gemini_client()
-    try:
-        response = active_client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=schema,
-            ),
-        )
-    except errors.ClientError as exc:
-        if exc.code == 429:
-            raise RuntimeError(
-                "Quota Gemini dépassé. Consulte ton tableau de bord "
-                "et réessaie après la réinitialisation du quota."
-            ) from exc
-        raise
-    except errors.ServerError as exc:
-        raise RuntimeError(
-            "Le serveur Gemini rencontre un problème temporaire. "
-            "Réessaie plus tard."
-        ) from exc
-
-    if not response.text:
-        raise ValueError("Gemini n'a retourné aucun contenu.")
-
-    return schema.model_validate_json(response.text)
-
-
-def _split_catalog_text(text: str, max_chars: int = CATALOG_CHUNK_CHARS) -> list[str]:
-    """Découpe un long catalogue en sections lisibles pour ne pas saturer le LLM."""
-    if len(text) <= MAX_SINGLE_CALL_CHARS:
+    if len(text) <= max_single:
         return [text]
 
     chunks: list[str] = []
     start = 0
     while start < len(text):
-        end = min(start + max_chars, len(text))
+        end = min(start + chunk_chars, len(text))
         if end < len(text):
             newline_pos = text.rfind("\n", start, end)
-            if newline_pos > start + max_chars // 2:
+            if newline_pos > start + chunk_chars // 2:
                 end = newline_pos
         chunks.append(text[start:end])
         start = end
@@ -88,7 +45,7 @@ def _split_catalog_text(text: str, max_chars: int = CATALOG_CHUNK_CHARS) -> list
 def extract_job_offer(
     offer_path: str | Path,
     offer_id: str | None = None,
-    client: genai.Client | None = None,
+    client: Any | None = None,
 ) -> JobOffer:
     """Extrait une offre structurée (JobOffer) depuis un fichier PDF, image ou texte."""
     offer_text = extract_document(str(offer_path))
@@ -111,7 +68,7 @@ def extract_job_offer(
     {offer_text}
     """
 
-    offer = _generate_structured(prompt, JobOffer, client=client)
+    offer = generate_structured(prompt, JobOffer, client=client)
     if offer_id:
         offer.id = offer_id
     elif not offer.id or not offer.id.strip():
@@ -122,7 +79,7 @@ def extract_job_offer(
 
 def extract_job_catalog(
     catalog_path: str | Path,
-    client: genai.Client | None = None,
+    client: Any | None = None,
 ) -> list[JobOffer]:
     """Extrait tous les sujets / offres contenus dans un catalogue (PDF, image ou texte)."""
     catalog_text = extract_document(str(catalog_path))
@@ -148,7 +105,7 @@ def extract_job_catalog(
         Catalogue :
         {chunk}
         """
-        parsed = _generate_structured(prompt, JobOfferCatalog, client=client)
+        parsed = generate_structured(prompt, JobOfferCatalog, client=client)
         for offer in parsed.offers:
             title_key = offer.title.strip().lower()
             company_key = offer.company.strip().lower()

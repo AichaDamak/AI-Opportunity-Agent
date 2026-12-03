@@ -1,15 +1,9 @@
-import os
 import re
 from typing import Any
 
-from dotenv import load_dotenv
-from google import genai
-from google.genai import errors
-
+from src.llm_provider import generate_text
 from src.vectordb import ChromaOfferStore
 from .chunker import chunk_text
-
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
 
 
 def _tokenize(text: str) -> set[str]:
@@ -32,7 +26,7 @@ class RAGPipeline:
         self,
         vector_store: ChromaOfferStore | None = None,
         llm_client: Any | None = None,
-        model_name: str = DEFAULT_GEMINI_MODEL,
+        model_name: str | None = None,
         chunk_size: int = 400,
         overlap: int = 50,
     ) -> None:
@@ -41,15 +35,6 @@ class RAGPipeline:
         self.model_name = model_name
         self.chunk_size = chunk_size
         self.overlap = overlap
-
-    def _get_llm_client(self) -> Any:
-        if self._llm_client is None:
-            load_dotenv()
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                raise ValueError("Clé API Gemini introuvable.")
-            self._llm_client = genai.Client(api_key=api_key)
-        return self._llm_client
 
     def index_offers(self, offers: list[dict[str, Any]]) -> int:
         """Découpe les offres en chunks et les indexe dans ChromaDB."""
@@ -156,27 +141,11 @@ QUESTION :
 {question}
 """
 
-        client = self._get_llm_client()
-        try:
-            response = client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-            )
-        except errors.ClientError as e:
-            if e.code == 429:
-                raise RuntimeError(
-                    "Quota Gemini dépassé. Réessaie après la réinitialisation du quota."
-                ) from e
-            raise
-        except errors.ServerError as e:
-            raise RuntimeError(
-                "Le serveur Gemini rencontre un problème temporaire. Réessaie plus tard."
-            ) from e
-
-        if not response.text:
-            raise ValueError("Gemini n'a retourné aucun contenu.")
-
-        return response.text.strip()
+        return generate_text(
+            prompt,
+            model_name=self.model_name,
+            client=self._llm_client,
+        )
 
     def ask(
         self,

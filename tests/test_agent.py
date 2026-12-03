@@ -123,13 +123,15 @@ def test_individual_tools_execution():
     ctx = _sample_context()
     tools = {t.name: t for t in build_agent_tools(ctx)}
 
-    # Avant d'analyser le CV, match_candidate_to_offers prévient proprement
+    # Avant d'analyser le CV, get_candidate_profile et match_candidate_to_offers préviennent proprement
+    assert "Aucun profil candidat" in tools["get_candidate_profile"].invoke({})
     assert "Aucun profil candidat" in tools["match_candidate_to_offers"].invoke({})
 
     # Analyse du CV
     cv_out = tools["analyze_cv"].invoke({"cv_path": "fake_cv.pdf"})
     assert "Aicha" in cv_out
     assert ctx.candidate_profile is not None
+    assert "Aicha" in tools["get_candidate_profile"].invoke({})
 
     # Recherche ChromaDB
     search_out = tools["search_offers"].invoke({"query": "Python IA", "top_k": 1})

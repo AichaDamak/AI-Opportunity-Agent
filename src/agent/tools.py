@@ -45,6 +45,43 @@ def build_agent_tools(context: AgentContext) -> list:
         )
 
     @tool
+    def get_candidate_profile() -> str:
+        """Retourne le profil candidat déjà analysé et enregistré en mémoire."""
+        profile = context.candidate_profile
+        if profile is None:
+            return "Aucun profil candidat n'est encore enregistré."
+
+        skills = profile.technical_skills or []
+        soft = profile.soft_skills or []
+        langs = [
+            f"{l.name} ({l.level})" if l.level else l.name
+            for l in (profile.languages or [])
+            if l.name
+        ]
+        certs = [
+            f"{c.name} ({c.issuer})" if c.issuer else c.name
+            for c in (profile.certifications or [])
+            if c.name
+        ]
+        exps = [
+            f"{e.position} chez {e.company}".strip()
+            for e in (profile.experience or [])
+            if e.position or e.company
+        ]
+        projs = [p.name for p in (profile.projects or []) if p.name]
+
+        return (
+            f"Nom : {profile.name or 'Non précisé'}\n"
+            f"Localisation : {profile.location or 'Non précisée'}\n"
+            f"Compétences techniques : {', '.join(skills) or 'Aucune'}\n"
+            f"Soft skills : {', '.join(soft) or 'Aucune'}\n"
+            f"Certifications : {', '.join(certs) or 'Aucune'}\n"
+            f"Langues : {', '.join(langs) or 'Aucune'}\n"
+            f"Expériences : {', '.join(exps) or 'Aucune'}\n"
+            f"Projets : {', '.join(projs) or 'Aucun'}"
+        )
+
+    @tool
     def search_offers(query: str, top_k: int = 3) -> str:
         """Recherche les offres les plus proches sémantiquement dans ChromaDB."""
         if context.vector_store is None:
@@ -109,4 +146,10 @@ def build_agent_tools(context: AgentContext) -> list:
         )
         return result["answer"]
 
-    return [analyze_cv, search_offers, match_candidate_to_offers, ask_offers_rag]
+    return [
+        get_candidate_profile,
+        analyze_cv,
+        search_offers,
+        match_candidate_to_offers,
+        ask_offers_rag,
+    ]
