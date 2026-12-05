@@ -1,4 +1,4 @@
-# 🎯 AI Opportunity Agent
+# AI Opportunity Agent
 
 Application intelligente basée sur l'IA générative, les embeddings, la recherche sémantique, le RAG et les agents IA (LangChain & LangGraph) pour analyser des CVs, recommander des offres ou des sujets de stage/PFE et accompagner un candidat dans sa recherche d'opportunités.
 
